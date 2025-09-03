@@ -1,443 +1,253 @@
-import { useEffect, useState } from "react";
-import { Button, Input, message, Radio, Tabs, Typography } from "antd";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import AdminPanelButton from "./component/AdminPanelButton";
-import ButtonCard from "./component/ButtonCard";
-import ReservationModal from "./component/ReservationModal";
-import { useTimeContext } from "./TimeContext";
-import TabPane from "antd/es/tabs/TabPane";
-import { DeleteFilled, PlusOutlined } from "@ant-design/icons";
-import ModalProduct from "./component/ModalProduct";
-const { Text } = Typography;
-const ADMIN_PHONE = "+79667283100";
+import React, { useState, useEffect } from 'react';
+import { Users, Search, Eye, EyeOff, RefreshCw, TrendingUp, Bot } from 'lucide-react';
 
-const API_URL = "https://1c298a0f688767c5.mokky.dev/items";
+const TelegramBotsDashboard = () => {
+  const [priceUsers, setPriceUsers] = useState([]);
+  const [searchUsers, setSearchUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [showBlurred, setShowBlurred] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-const App = () => {
-  const [tables, setTables] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [selectedTable, setSelectedTable] = useState(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const { countdownTime, setCountdowns, activeTab, setActiveTab } =
-    useTimeContext();
-  const [orderData, setOrderData] = useState({
-    name: "",
-    deliveryType: "pickup", // "pickup" или "delivery"
-    paymentType: "cash", // "cash" или "transfer"
-    address: "",
-    changeFor: "",
-  });
-
-  const navigate = useNavigate();
-
-  const [openModalProduct, setOpenModalProduct] = useState(false);
-
-  const handleClickModalProduct = () => {
-    setOpenModalProduct(true);
-  };
-
-  useEffect(() => {
-    fetchTables();
-  }, []);
-
-  const fetchTables = async () => {
+  const fetchData = async () => {
+    setRefreshing(true);
     try {
-      setLoading(true);
-      const { data } = await axios.get(API_URL);
-      // console.log({data})
-      setTables(data);
-    } catch (error) {
-      message.error("Ошибка загрузки столиков");
+      const [priceResponse, searchResponse] = await Promise.all([
+        fetch('https://c2e30b93457050ae.mokky.dev/users-price'),
+        fetch('https://c2e30b93457050ae.mokky.dev/users-search')
+      ]);
+
+      if (!priceResponse.ok || !searchResponse.ok) {
+        throw new Error('Ошибка при загрузке данных');
+      }
+
+      const priceData = await priceResponse.json();
+      const searchData = await searchResponse.json();
+
+      setPriceUsers(priceData);
+      setSearchUsers(searchData);
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+      console.error('Error fetching data:', err);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
-
-  const sendToWhatsApp = async (values) => {
-    const cart = JSON.parse(localStorage.getItem("cart")) || [];
-
-    let cartDetails = "";
-    let totalAmount = 0;
-
-    cart.forEach((item) => {
-      const itemTotal = item.price * item.quantity;
-      cartDetails += `${item.name} x${item.quantity} = ${itemTotal} ₽\n`;
-      totalAmount += itemTotal;
-    });
-
-    const whatsappMessage = `
-\`Запрос на бронь\`
-Столик №${selectedTable.id}
-Имя: ${values.name}
-Время: ${values.time}
-Человек: ${values.people}
-\`Ваши выбранные блюда:\`
-${cartDetails}
-Общая сумма: ${totalAmount} ₽`;
-
-    const whatsappURL = `https://api.whatsapp.com/send?phone=${ADMIN_PHONE}&text=${encodeURIComponent(
-      whatsappMessage
-    )}`;
-
-    window.open(whatsappURL, "_blank");
-
-    try {
-      await axios.patch(`${API_URL}/${selectedTable.id}`, {
-        name: values.name,
-        time: values.time,
-        people: values.people,
-        pending: true,
-        timestamp: Date.now(),
-        timestamptwo: Date.now(),
-        test: true,
-      });
-
-      message.success("Запрос отправлен админу!");
-      fetchTables();
-    } catch (error) {
-      message.error("Ошибка сохранения в API");
-    }
-  };
-
-  const sendOrderToWhatsApp = () => {
-    const cart = JSON.parse(localStorage.getItem("cart")) || [];
-
-    if (cart.length === 0) {
-      message.error("Корзина пуста!");
-      return;
-    }
-    if (!orderData.name) {
-      return message.error("Введите имя!");
-    }
-    if (orderData.deliveryType === "delivery" && !orderData.address) {
-      return message.error("Введите адрес доставки!");
-    }
-    if (
-      orderData.paymentType === "cash" &&
-      orderData.deliveryType === "delivery" &&
-      !orderData.changeFor
-    ) {
-      return message.error("Введите сумму, с которой нужна сдача!");
-    }
-
-    let cartDetails = "";
-    let totalAmount = 0;
-
-    cart.forEach((item) => {
-      const itemTotal = item.price * item.quantity;
-      cartDetails += `${item.name} x${item.quantity} = ${itemTotal} ₽\n`;
-      totalAmount += itemTotal;
-    });
-    let deliveryFee = 0;
-    if (orderData.deliveryType === "delivery" && totalAmount < 1000) {
-      deliveryFee = 500;
-    }
-
-    const finalTotal = totalAmount + deliveryFee;
-    let paymentDetails = "";
-    if (orderData.paymentType === "transfer") {
-      paymentDetails = `Оплата: Перевод (Карта: 1234 5678 9012 3456)\n`;
-    } else if (
-      orderData.paymentType === "cash" &&
-      orderData.deliveryType === "delivery"
-    ) {
-      paymentDetails = `Оплата: Наличными (Сдача с ${orderData.changeFor} ₽)\n`;
-    } else {
-      paymentDetails = "Оплата: Наличными\n";
-    }
-
-    const deliveryText =
-      orderData.deliveryType === "delivery"
-        ? `Доставка: ${orderData.address}\n${
-            deliveryFee ? `Доставка: +500 ₽ \n` : ""
-          }`
-        : "Самовывоз\n";
-
-    const whatsappMessage = `
-\`Заказ\`
-Имя: ${orderData.name}
-Тип: ${orderData.deliveryType === "pickup" ? "Самовывоз" : "Доставка"}
-${orderData.deliveryType === "delivery" ? `Адрес: ${orderData.address}` : ""}
-${paymentDetails}
-${deliveryText}
-\`Ваш заказ:\`
-${cartDetails}
-Общая сумма: ${finalTotal} ₽`;
-
-    const whatsappURL = `https://api.whatsapp.com/send?phone=${ADMIN_PHONE}&text=${encodeURIComponent(
-      whatsappMessage
-    )}`;
-    window.open(whatsappURL, "_blank");
-    message.success("Заказ отправлен админу!");
-
-    // Очистка корзины
-
-    // Очистка формы
-    setOrderData({
-      name: "",
-      deliveryType: "pickup",
-      address: "",
-      paymentType: "cash",
-      changeFor: "",
-    });
-    localStorage.removeItem("cart");
-    setCart([]);
   };
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const newCountdowns = {};
-
-      tables.forEach((table) => {
-        if (table.pending && table.timestamp) {
-          const elapsedSeconds = Math.floor((now - table.timestamp) / 1000);
-          // const remainingSeconds = 120 - elapsedSeconds;
-          const remainingSeconds = countdownTime - elapsedSeconds;
-
-          if (remainingSeconds > 0) {
-            newCountdowns[table.id] = remainingSeconds;
-          } else {
-            // Если время вышло, удаляем заявку
-            axios
-              .patch(`${API_URL}/${table.id}`, {
-                name: "",
-                time: "",
-                people: "",
-                reserved: false,
-                pending: false,
-              })
-              .then(() => fetchTables());
-          }
-        }
-        if (table.test && table.timestamptwo) {
-          const elapsedTestSeconds = Math.floor((now - table.timestamptwo) / 1000);
-          if (elapsedTestSeconds >= 30) {
-            axios.patch(`${API_URL}/${table.id}`, { test: false })
-              .then(() => {
-                // После того как тест станет false, получаем актуальные данные
-                fetchTables(); // или сделай другой запрос, чтобы обновить таблицы
-              });
-          }
-        }
-      });
-
-      
-
-      setCountdowns(newCountdowns);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [tables, countdownTime]);
-  const [cart, setCart] = useState([]);
-  useEffect(() => {
-    const savedCart = localStorage.getItem("cart");
-    if (savedCart) {
-      setCart(JSON.parse(savedCart));
-    }
+    fetchData();
   }, []);
 
-  const calculateTotal = () => {
-    return cart.reduce((total, item) => total + item.price * item.quantity, 0);
+  const blurText = (text, show = false) => {
+    if (show || !showBlurred) return text;
+    return '•'.repeat(text?.toString().length || 0);
   };
 
-  const handleRemoveFromCart = (dishId) => {
-    const newCart = cart.filter((item) => item.id !== dishId);
-    setCart(newCart);
-    localStorage.setItem("cart", JSON.stringify(newCart));
-  };
+  const StatCard = ({ title, value, icon: Icon, color, description }) => (
+    <div className={`bg-white rounded-xl shadow-lg p-6 border-l-4 ${color} transform hover:scale-105 transition-transform duration-200`}>
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-gray-600 text-sm font-medium">{title}</p>
+          <p className="text-3xl font-bold text-gray-900 mt-2">{value}</p>
+          {description && <p className="text-gray-500 text-xs mt-1">{description}</p>}
+        </div>
+        <div className={`p-3 rounded-full ${color.replace('border-l', 'bg').replace('-500', '-100')}`}>
+          <Icon className={`w-8 h-8 ${color.replace('border-l', 'text').replace('-500', '-500')}`} />
+        </div>
+      </div>
+    </div>
+  );
+
+  const UserCard = ({ user, botType }) => (
+    <div className="bg-white rounded-lg shadow-md p-4 hover:shadow-lg transition-shadow duration-200 border-l-4 border-blue-500">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center space-x-3">
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold ${
+            botType === 'price' ? 'bg-green-500' : 'bg-purple-500'
+          }`}>
+            {user.name?.charAt(0)?.toUpperCase() || '?'}
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900">{user.name}</h3>
+            <p className="text-sm text-gray-500">ID: {blurText(user.id)}</p>
+          </div>
+        </div>
+        <div className={`px-3 py-1 rounded-full text-xs font-medium ${
+          botType === 'price' ? 'bg-green-100 text-green-800' : 'bg-purple-100 text-purple-800'
+        }`}>
+          {botType === 'price' ? 'Price Bot' : 'Search Bot'}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-600">User ID:</span>
+          <span className="font-mono text-gray-900">{blurText(user.user_id)}</span>
+        </div>
+        {user.nickname && (
+          <div className="flex justify-between text-sm">
+            <span className="text-gray-600">Nickname:</span>
+            <span className="font-mono text-blue-600">@{blurText(user.nickname)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500 mx-auto"></div>
+          <p className="mt-4 text-gray-600 font-medium">Загрузка данных...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const totalUsers = priceUsers.length + searchUsers.length;
+  const uniqueUsers = new Set([
+    ...priceUsers.map(u => u.user_id),
+    ...searchUsers.map(u => u.user_id)
+  ]).size;
 
   return (
-    <>
-      <AdminPanelButton navigate={navigate} />
-
-      <Tabs
-        activeKey={activeTab}
-        defaultActiveKey="order"
-        onChange={setActiveTab}
-      >
-        <TabPane tab="Только заказ" key="order">
-          <div style={{ padding: "0px 20px" }}>
-            <h2>Ваш заказ:</h2>
-            {cart.length > 0 &&
-              cart.map((item) => (
-                <div
-                  key={item.id}
-                  style={{ marginBottom: "5px", position: "relative" }}
-                >
-                  <Text
-                    strong
-                    style={{
-                      fontSize: "16px",
-                      margin: 0,
-                    }}
-                  >
-                    {item.name} x{item.quantity} = {item.price * item.quantity}{" "}
-                    ₽
-                    <DeleteFilled
-                      onClick={() => handleRemoveFromCart(item.id)}
-                      style={{
-                        position: "absolute",
-                        right: "0",
-                        top: "50%",
-                        transform: "translateY(-50%)",
-                        color: "#f44336",
-                        cursor: "pointer",
-                        fontSize: "20px",
-                      }}
-                    />
-                  </Text>
-                </div>
-              ))}
-
-            <div>{cart.length === 0 && "Ничего не выбрано"}</div>
-            <Button
-              danger
-              onClick={() => navigate("/")}
-              style={{ border: "none", padding: "0px" }}
-            >
-              <PlusOutlined />
-              {cart.length === 0 ? "Выбрать блюда" : "Добавить еще"}
-            </Button>
-            <div style={{ marginTop: "10px" }}>
-              <Text
-                style={{
-                  fontSize: 17,
-                  color: "green",
-                  textDecoration: "underline",
-                }}
-                strong
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50">
+      {/* Header */}
+      <div className="bg-white shadow-sm border-b">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-4">
+              <div className="flex items-center space-x-2">
+                <Bot className="w-8 h-8 text-blue-600" />
+                <h1 className="text-2xl font-bold text-gray-900">Telegram Bots Dashboard</h1>
+              </div>
+            </div>
+            <div className="flex items-center space-x-4">
+              <button
+                onClick={() => setShowBlurred(!showBlurred)}
+                className={`flex items-center space-x-2 px-4 py-2 rounded-lg font-medium transition-colors ${
+                  showBlurred 
+                    ? 'bg-red-100 text-red-700 hover:bg-red-200' 
+                    : 'bg-green-100 text-green-700 hover:bg-green-200'
+                }`}
               >
-                Итоговая сумма: {calculateTotal()} ₽
-              </Text>
+                {showBlurred ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                <span>{showBlurred ? 'Показать данные' : 'Скрыть данные'}</span>
+              </button>
+              <button
+                onClick={fetchData}
+                disabled={refreshing}
+                className="flex items-center space-x-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium transition-colors"
+              >
+                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>Обновить</span>
+              </button>
             </div>
           </div>
-          <div style={{ padding: 20 }}>
-            <Input
-              size="large"
-              placeholder="Имя"
-              value={orderData.name}
-              onChange={(e) =>
-                setOrderData({ ...orderData, name: e.target.value })
-              }
-              style={{ marginBottom: 10 }}
-            />
+        </div>
+      </div>
 
-            <Radio.Group
-              size="large"
-              value={orderData.deliveryType}
-              onChange={(e) =>
-                setOrderData({ ...orderData, deliveryType: e.target.value })
-              }
-              style={{ marginBottom: 10 }}
-            >
-              <Radio.Button value="pickup">Самовывоз</Radio.Button>
-              <Radio.Button value="delivery">Доставка</Radio.Button>
-            </Radio.Group>
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {error && (
+          <div className="mb-8 bg-red-50 border-l-4 border-red-500 p-4 rounded-lg">
+            <div className="flex">
+              <div className="ml-3">
+                <p className="text-red-700 font-medium">Ошибка загрузки данных</p>
+                <p className="text-red-600 text-sm mt-1">{error}</p>
+              </div>
+            </div>
+          </div>
+        )}
 
-            {orderData.deliveryType === "delivery" && (
-              <Input
-                size="large"
-                placeholder="Адрес доставки"
-                value={orderData.address}
-                onChange={(e) =>
-                  setOrderData({ ...orderData, address: e.target.value })
-                }
-                style={{ marginBottom: 10 }}
-              />
-            )}
+        {/* Stats Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+          <StatCard
+            title="Всего регистраций"
+            value={totalUsers}
+            icon={Users}
+            color="border-l-blue-500"
+            description="Общее количество"
+          />
+          <StatCard
+            title="Уникальные пользователи"
+            value={uniqueUsers}
+            icon={TrendingUp}
+            color="border-l-green-500"
+            description="Без дубликатов"
+          />
+          <StatCard
+            title="Price Bot"
+            value={priceUsers.length}
+            icon={Search}
+            color="border-l-green-500"
+            description="Пользователи Price Bot"
+          />
+          <StatCard
+            title="Search Bot"
+            value={searchUsers.length}
+            icon={Bot}
+            color="border-l-purple-500"
+            description="Пользователи Search Bot"
+          />
+        </div>
 
-            <Radio.Group
-              size="large"
-              value={orderData.paymentType}
-              onChange={(e) =>
-                setOrderData({ ...orderData, paymentType: e.target.value })
-              }
-              style={{ marginBottom: 10 }}
-            >
-              <Radio.Button value="cash">Наличными</Radio.Button>
-              <Radio.Button value="transfer">Перевод</Radio.Button>
-            </Radio.Group>
-
-            {orderData.paymentType === "cash" &&
-              orderData.deliveryType === "delivery" && (
-                <Input
-                  size="large"
-                  placeholder="С какой суммы нужна сдача?"
-                  value={orderData.changeFor}
-                  onChange={(e) =>
-                    setOrderData({ ...orderData, changeFor: e.target.value })
-                  }
-                  style={{ marginBottom: 10 }}
-                />
+        {/* Users Lists */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Price Bot Users */}
+          <div className="bg-white rounded-xl shadow-lg p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-gray-900 flex items-center">
+                <div className="w-3 h-3 bg-green-500 rounded-full mr-3"></div>
+                Price Bot Users
+              </h2>
+              <span className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm font-medium">
+                {priceUsers.length} пользователей
+              </span>
+            </div>
+            <div className="space-y-4 max-h-96 overflow-y-auto">
+              {priceUsers.length > 0 ? (
+                priceUsers.map((user) => (
+                  <UserCard key={`price-${user.id}`} user={user} botType="price" />
+                ))
+              ) : (
+                <div className="text-center py-8">
+                  <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="text-gray-500">Пока нет пользователей</p>
+                </div>
               )}
-
-            <Button
-              size="large"
-              type="primary"
-              block
-              onClick={sendOrderToWhatsApp}
-            >
-              Оформить заказ
-            </Button>
+            </div>
           </div>
-        </TabPane>
 
-        <TabPane tab="Заказ + бронь столика" key="order_reservation">
-          <div className="grid-container">
-            <ButtonCard
-              tables={tables}
-              setSelectedTable={setSelectedTable}
-              setModalVisible={setModalVisible}
-            />
-
-            <ReservationModal
-              setOpenModalProduct={setOpenModalProduct}
-              selectedTable={selectedTable}
-              sendToWhatsApp={sendToWhatsApp}
-              setModalVisible={setModalVisible}
-              modalVisible={modalVisible}
-              openModalProduct={openModalProduct}
-            />
-            {openModalProduct && (
-              <ModalProduct
-                openModalProduct={openModalProduct}
-                setOpenModalProduct={setOpenModalProduct}
-              />
-            )}
-
-            <style>
-              {`
-          .grid-container {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 10px;
-            padding: 20px;
-          }
-
-          .table-button {
-            height: 100px;
-          }
-
-          @media (max-width: 768px) {
-            .grid-container {
-              grid-template-columns: repeat(3, 1fr);
-            }
-          }
-
-          @media (max-width: 480px) {
-            .grid-container {
-              grid-template-columns: repeat(3, 1fr);
-            }
-          }
-        `}
-            </style>
+          {/* Search Bot Users */}
+          <div className="bg-white rounded-xl shadow-lg p-6">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-gray-900 flex items-center">
+                <div className="w-3 h-3 bg-purple-500 rounded-full mr-3"></div>
+                Search Bot Users
+              </h2>
+              <span className="bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm font-medium">
+                {searchUsers.length} пользователей
+              </span>
+            </div>
+            <div className="space-y-4 max-h-96 overflow-y-auto">
+              {searchUsers.length > 0 ? (
+                searchUsers.map((user) => (
+                  <UserCard key={`search-${user.id}`} user={user} botType="search" />
+                ))
+              ) : (
+                <div className="text-center py-8">
+                  <Search className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                  <p className="text-gray-500">Пока нет пользователей</p>
+                </div>
+              )}
+            </div>
           </div>
-        </TabPane>
-      </Tabs>
-    </>
+        </div>
+      </div>
+    </div>
   );
 };
 
-export default App;
+export default TelegramBotsDashboard;

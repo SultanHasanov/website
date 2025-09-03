@@ -14,6 +14,9 @@
     "antd": "^5.24.3",
     "axios": "^1.8.3",
     "dayjs": "^1.11.13",
+    "file-saver": "^2.0.5",
+    "html2canvas": "^1.4.1",
+    "lucide-react": "^0.542.0",
     "pusher-js": "^8.4.0",
     "react": "^18.3.1",
     "react-audio-player": "^0.17.0",
@@ -21,7 +24,8 @@
     "react-dom": "^18.3.1",
     "react-icons": "^5.5.0",
     "react-input-mask": "^2.0.4",
-    "react-router-dom": "^7.3.0"
+    "react-router-dom": "^7.3.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

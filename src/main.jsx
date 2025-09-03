@@ -5,17 +5,6 @@ import App from "./App";
 import Admin from "./pages/Admin";
 import Product from "./pages/Product";
 import { TimeProvider } from "./TimeContext";
+import Test from "./component/Test";
 
-ReactDOM.createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
-  <TimeProvider>
-
-  
-    <Routes>
-      <Route path="/booking" element={<App />} />
-      <Route path="/admin" element={<Admin />} />
-      <Route path="/" element={<Product/>} />
-    </Routes>
-    </TimeProvider>
-  </BrowserRouter>
-);
+ReactDOM.createRoot(document.getElementById("root")).render(<Test />);
